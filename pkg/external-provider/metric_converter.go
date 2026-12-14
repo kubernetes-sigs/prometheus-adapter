@@ -16,6 +16,7 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/prometheus/common/model"
 
@@ -63,11 +64,21 @@ func (c *metricConverter) convertSample(info provider.ExternalMetricInfo, sample
 		Timestamp: metav1.Time{
 			Time: sample.Timestamp.Time(),
 		},
-		Value:        *resource.NewMilliQuantity(int64(sample.Value*1000.0), resource.DecimalSI),
+		Value:        *convertValue(sample.Value),
 		MetricLabels: labels,
 	}
 
 	return &singleMetric, nil
+}
+
+// convertValue converts a Prometheus sample value into a quantity. NaN cannot
+// be represented as a quantity, so it is reported as zero, matching the
+// behavior of the custom metrics provider.
+func convertValue(value model.SampleValue) *resource.Quantity {
+	if math.IsNaN(float64(value)) {
+		return resource.NewQuantity(0, resource.DecimalSI)
+	}
+	return resource.NewMilliQuantity(int64(value*1000.0), resource.DecimalSI)
 }
 
 func (c *metricConverter) convertLabels(inLabels model.Metric) map[string]string {
@@ -135,7 +146,7 @@ func (c *metricConverter) convertScalar(info provider.ExternalMetricInfo, queryR
 				Timestamp: metav1.Time{
 					Time: toConvert.Timestamp.Time(),
 				},
-				Value: *resource.NewMilliQuantity(int64(toConvert.Value*1000.0), resource.DecimalSI),
+				Value: *convertValue(toConvert.Value),
 			},
 		},
 	}
